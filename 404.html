@@ -48,7 +48,7 @@
           d.target === 'dev' &&
           (d.project.toLowerCase() === first || (d.live?.repo || '').toLowerCase().endsWith('/' + first)));
         if (!hits.length) return;
-        const rest = location.pathname.split('/').slice(2).join('/');
+        const rest = location.pathname.split('/').slice(2).join('/') + location.search + location.hash;
         $('title').textContent = hits.length === 1 ? `Looking for ${hits[0].project}?` : 'Looking for one of these?';
         $('message').innerHTML = `The dev deployment ${hits.length === 1 ? 'is' : 'are'} in a repository with another name. <code>${esc(location.pathname)}</code> has no page.`;
         $('actions').insertAdjacentHTML('afterbegin', hits.map((d) =>
