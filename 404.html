@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · carma dev deployments</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script>
+  (() => {
+    let saved = null;
+    try { saved = localStorage.getItem('carma-dev-dashboard:theme'); } catch { /* ignore */ }
+    document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  })();
+</script>
+<link rel="stylesheet" href="/fonts/nunito-sans.css">
+<link rel="stylesheet" href="/deployment_template/page.css">
+</head>
+<body>
+<div class="bar">
+  <a href="https://cismet.de" aria-label="cismet GmbH"><img class="wm-light" src="/cismet-wordmark-light.svg" alt="cismet"><img class="wm-dark" src="/cismet-wordmark-dark.svg" alt="cismet"></a>
+  <span class="sep" aria-hidden="true"></span>
+  <a class="app" href="/">carma dev deployments</a>
+</div>
+
+<main>
+  <p class="kicker">carma · dev branch</p>
+  <h1 id="title">Page not found</h1>
+  <p id="message">There is no dev deployment at <code id="path"></code>.</p>
+  <div class="actions" id="actions">
+    <a class="btn primary" href="/">All dev deployments</a>
+  </div>
+</main>
+
+<script>
+  // Served by GitHub Pages for every path of carma-dev-deployments.github.io that has no repository behind it.
+  // Dev repositories are often named differently from the app (topicmaps-xandride for x-and-ride) and from
+  // its live repository (xandride), so a guessed address lands here. deployments.json maps both names.
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  $('path').textContent = location.pathname;
+
+  const first = decodeURIComponent(location.pathname.split('/')[1] || '').toLowerCase();
+  if (first) {
+    fetch(`https://raw.githubusercontent.com/carma-dev-deployments/.github/main/deployments.json?m=${Math.floor(Date.now() / 60000)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+      .then((data) => {
+        const hits = data.deployments.filter((d) =>
+          d.target === 'dev' &&
+          (d.project.toLowerCase() === first || (d.live?.repo || '').toLowerCase().endsWith('/' + first)));
+        if (!hits.length) return;
+        const rest = location.pathname.split('/').slice(2).join('/');
+        $('title').textContent = hits.length === 1 ? `Looking for ${hits[0].project}?` : 'Looking for one of these?';
+        $('message').innerHTML = `The dev deployment ${hits.length === 1 ? 'is' : 'are'} in a repository with another name. <code>${esc(location.pathname)}</code> has no page.`;
+        $('actions').insertAdjacentHTML('afterbegin', hits.map((d) =>
+          `<a class="btn primary" href="${esc(d.url + rest)}">${esc(d.project)} on dev: /${esc(d.repo)}/</a>`).join(''));
+        $('actions').lastElementChild.classList.remove('primary');
+      })
+      .catch(() => { /* keep the general text */ });
+  }
+</script>
+</body>
+</html>

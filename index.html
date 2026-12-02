@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>carma dev deployments · cismet</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta name="theme-color" content="#141416">
+<script>
+  // Before first paint: saved choice, else the system setting (same idea as cismet.de).
+  (() => {
+    let saved = null;
+    try { saved = localStorage.getItem('carma-dev-dashboard:theme'); } catch { /* ignore */ }
+    const system = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = saved || system;
+  })();
+</script>
+<link rel="stylesheet" href="fonts/nunito-sans.css">
+<script src="vendor/qrcode.js" defer></script>
+<style>
+  /* Tokens from cismet.de (Footer.*.css, :root and :root[data-theme=light]), same as https://carma-pr-deployments.github.io/ */
+  :root {
+    color-scheme: dark;
+    --bg-center: #141416; --bg-edge: #060607; --bg: #111113;
+    --ink: #dcd9d3; --ink-soft: #8f8b84; --claim: #6f6c66;
+    --line: #4a4a4f; --rule: #232327;
+    --orange: #fa8f10; --link: #fa8f10; --bar-bg: #0a0a0bd1;
+    --signet-hi: #ccc; --signet-lo: #7f7f7f;
+    --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M26.5 30.5h8M30.5 26.5v8' stroke='white' stroke-opacity='0.06'/%3E%3C/svg%3E");
+    --font: "Nunito Sans Variable", "Avenir Next", system-ui, sans-serif;
+    /* dashboard only */
+    --panel: #ffffff08; --chip-bg: #ffffff0d;
+    --ok: #6cbf6c; --bad: #ef6b5f; --warn: #e3a835;
+  }
+  :root[data-theme=light] {
+    color-scheme: light;
+    --bg-center: #f4f4f1; --bg-edge: #e4e5e1; --bg: #eeefec;
+    --ink: #2f2f31; --ink-soft: #5b5f63; --claim: #6f6c66;
+    --line: #b4b7b2; --rule: #d3d5d0;
+    --orange: #e57f00; --link: #a35500; --bar-bg: #eeefecdb;
+    --signet-hi: #333; --signet-lo: #666;
+    --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M26.5 30.5h8M30.5 26.5v8' stroke='black' stroke-opacity='0.08'/%3E%3C/svg%3E");
+    --panel: #ffffff8c; --chip-bg: #0000000a;
+    --ok: #2f7d32; --bad: #b3261e; --warn: #8a5a00;
+  }
+
+  * { box-sizing: border-box; }
+  html {
+    background-color: var(--bg-edge);
+    background-image: var(--cross), radial-gradient(75% 75% at 50% 45%, var(--bg-center), var(--bg-edge));
+    background-attachment: fixed, fixed;
+    min-height: 100%;
+  }
+  body { margin: 0; color: var(--ink); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button, select { font: inherit; cursor: pointer; }
+  code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip-bg); border: 1px solid var(--rule); padding: 1px 6px; border-radius: 5px; }
+
+  /* header bar, like cismet.de */
+  .bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 1.25rem; padding: .9rem clamp(1.25rem, 4vw, 3rem); background: var(--bar-bg); backdrop-filter: blur(10px); box-shadow: 0 1px 0 var(--rule); }
+  .bar .home { display: flex; align-items: center; }
+  .wordmark { height: 1.5rem; width: auto; display: block; }
+  .wordmark .hi { fill: var(--signet-hi); }
+  .wordmark .lo { fill: var(--signet-lo); }
+  .wordmark .dot { fill: #fa8f10; }
+  .bar .sep { width: 1px; height: 1.4rem; background: var(--line); }
+  .bar .app { color: var(--ink-soft); font-size: .95rem; letter-spacing: .04em; }
+  .bar .right { margin-left: auto; display: flex; align-items: center; gap: 1rem; }
+  .theme { background: none; border: 0; color: var(--ink-soft); padding: 4px; display: flex; }
+  .theme:hover { color: var(--ink); }
+  .theme svg { width: 20px; height: 20px; }
+  :root[data-theme=light] .theme .sun, :root:not([data-theme=light]) .theme .moon { display: none; }
+
+  .wrap { max-width: 88rem; margin: 0 auto; padding: 1.75rem clamp(1.25rem, 4vw, 3rem) 3rem; }
+  header.intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 2.1rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; }
+  h1 .kicker { display: block; font-size: .8rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--orange); margin-bottom: .4rem; }
+  header.intro p { margin: .4rem 0 0; color: var(--ink-soft); }
+  h2.section { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--claim); font-weight: 700; margin: 2rem 0 .75rem; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-weight: 600; font-size: 14px; }
+  .btn:hover { text-decoration: none; border-color: var(--ink-soft); }
+  .btn.primary { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 14%, transparent); }
+  .btn.primary:hover { background: color-mix(in srgb, var(--orange) 26%, transparent); border-color: var(--orange); }
+  .btn.small { padding: 1px 8px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; margin: 1.75rem 0 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .stat { padding: .9rem 1rem; border-left: 1px solid var(--rule); }
+  .stat:first-child { border-left: 0; padding-left: 0; }
+  .stat b { display: block; font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .stat span { color: var(--ink-soft); font-size: .85rem; }
+
+  /* latest runs of the Deployment workflow */
+  .runs { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px 16px; align-items: center; font-size: 14px; }
+  .runs .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .runs .who, .runs .when { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
+  .runs .target { font-weight: 700; }
+  .runs-note { color: var(--ink-soft); font-size: 13px; }
+
+  .toolbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 2rem 0 1.25rem; }
+  .toolbar input[type=search] { flex: 1 1 280px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 15px; }
+  .toolbar input[type=search]:focus, .toolbar select:focus { outline: 2px solid color-mix(in srgb, var(--orange) 60%, transparent); outline-offset: 1px; }
+  .toolbar label { color: var(--ink-soft); font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .toolbar select { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; }
+
+  .banner { padding: 10px 14px; border-radius: 6px; margin-top: 1.25rem; border: 1px solid var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 9px; }
+  .card.fresh { border-left: 3px solid var(--orange); }
+  .card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .card h3 { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; }
+  .card h3 a { color: var(--ink); }
+  .card .repo { color: var(--ink-soft); font-size: 12px; }
+  .line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink-soft); font-size: 13px; min-width: 0; }
+  .line .label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--claim); font-weight: 700; min-width: 2.6rem; }
+  .line .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }
+  .line code a { color: inherit; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .badge.success { color: var(--ok); }
+  .badge.failure { color: var(--bad); }
+  .badge.running { color: var(--warn); }
+  .badge.running::before { animation: pulse 1.2s infinite; }
+  .badge.other { color: var(--ink-soft); }
+  a.badge:hover { text-decoration: none; filter: brightness(1.15); }
+  @keyframes pulse { 50% { opacity: .2; } }
+  .chip { font-size: 11px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap; }
+  .chip.same { border-color: var(--ok); color: var(--ok); }
+
+  .qrpop { flex-basis: 100%; display: flex; gap: 12px; align-items: center; padding: 8px; background: #fff; border-radius: 6px; border: 1px solid var(--rule); }
+  .qrpop svg { width: 140px; height: 140px; flex: none; }
+  .qrpop span { color: #2f2f31; font-size: 12px; word-break: break-all; }
+
+  .others ul { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 14px; }
+
+  .empty { color: var(--ink-soft); padding: 30px; text-align: center; grid-column: 1 / -1; }
+  footer { margin-top: 2.5rem; color: var(--ink-soft); font-size: 13px; display: flex; flex-direction: column; gap: 10px; }
+  details { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 14px; background: var(--panel); }
+  summary { cursor: pointer; color: var(--ink); }
+  details p { margin: 8px 0; }
+  .token-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .token-row input { flex: 1 1 260px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 13px ui-monospace, monospace; }
+  .claim { color: var(--claim); }
+  @media (max-width: 640px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat, .stat:first-child { border-left: 0; padding-left: 0; }
+    .runs { grid-template-columns: auto minmax(0, 1fr); }
+    .runs .who { display: none; }
+    .runs .when { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="home" href="https://cismet.de" aria-label="cismet GmbH"><svg class="wordmark" role="img" aria-label="cismet" viewBox="13.906 0 458.371 88.801" xmlns="http://www.w3.org/2000/svg"><path d="m 148.858,17.762 h -12.432 c -16.576,0 -35.667,12.728 -35.667,35.519 0,22.793 19.091,35.521 35.667,35.521 h 12.432 V 76.369 h -10.063 c -12.285,0 -24.421,-7.992 -24.421,-23.089 0,-15.095 12.136,-23.086 24.421,-23.086 h 10.063 V 17.762 z" class="hi"></path><path d="M 173.13,30.191 V 17.762 h -13.023 v 12.429 h 13.023 z" class="lo"></path><path d="m 185.711,88.801 h 36.408 c 12.579,0 22.052,-6.363 22.052,-19.832 0,-25.456 -44.992,-20.275 -44.845,-32.56 0.149,-4.44 2.073,-6.215 8.437,-6.215 h 32.855 V 17.762 h -30.636 c -15.539,0 -24.272,6.66 -24.272,19.239 0,24.568 44.843,19.537 44.843,32.56 0,4.439 -2.367,6.809 -8.435,6.809 H 185.71 v 12.431 z" class="hi"></path><path d="M 269.072,88.801 V 43.513 c 0,-9.029 5.035,-14.801 12.73,-14.801 8.436,0 13.912,4.738 13.912,16.872 v 43.217 h 13.023 V 45.584 c 0,-12.134 5.477,-16.872 13.91,-16.872 7.697,0 12.73,5.772 12.73,14.801 V 88.801 H 348.4 V 40.552 c 0,-13.319 -10.953,-24.272 -25.455,-24.272 -7.992,0 -15.984,3.256 -20.723,10.065 -4.736,-6.809 -12.729,-10.065 -20.721,-10.065 -14.502,0 -25.455,10.953 -25.455,24.272 v 48.249 h 13.026 z" class="hi"></path><path d="m 424.473,56.236 c 1.184,-20.72 -10.656,-39.219 -33.004,-39.219 -21.754,0 -33.744,17.021 -33.744,37.591 0,19.981 13.32,35.816 34.041,35.816 14.207,0 25.457,-7.104 32.115,-19.536 l -10.064,-5.772 c -4.586,8.288 -11.1,14.356 -21.162,14.356 -13.469,0 -22.645,-10.359 -22.793,-23.236 h 54.611 z m -54.02,-10.062 c 1.48,-10.065 10.953,-18.204 21.164,-18.204 10.359,0 18.797,8.139 20.424,18.204 h -41.588 z" class="hi" fill-rule="evenodd"></path><path d="M 472.277,17.762 H 446.822 V 0 h -13.023 v 65.861 c 0,14.06 7.693,22.939 21.016,22.939 h 17.463 V 76.369 h -15.689 c -6.658,0 -9.766,-2.22 -9.766,-8.88 V 30.194 h 25.455 V 17.762 z" class="hi"></path><path d="M 49.15625 17.1875 L 49.15625 28.96875 L 38.875 28.96875 C 26.318 28.96875 13.90625 37.1345 13.90625 52.5625 C 13.90625 67.9945 26.317 76.15625 38.875 76.15625 L 49.15625 76.15625 L 49.15625 88.21875 L 50.59375 88.21875 C 67.162527 88.202856 86.21875 75.465261 86.21875 52.6875 C 86.21875 29.8965 67.1375 17.1875 50.5625 17.1875 L 49.15625 17.1875 z" class="dot" fill-rule="evenodd"></path><path d="m 173.13,88.801 v -58.61 h -13.023 v 58.61 h 13.023 z" class="hi"></path></svg></a>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="app">carma dev deployments</span>
+  <div class="right">
+    <a href="https://github.com/carma-dev-deployments">GitHub</a>
+    <button class="theme" type="button" id="theme" title="Switch light / dark">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="intro">
+    <div>
+      <h1><span class="kicker">carma · dev branch</span>Dev deployments</h1>
+      <p>Every app of <a href="https://github.com/cismet/carma" target="_blank" rel="noopener">cismet/carma</a> as built from <code>dev</code>, the commit it runs and where its live version is.</p>
+    </div>
+    <button class="btn" id="refresh">Refresh</button>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+  <section class="stats" id="stats"></section>
+
+  <h2 class="section">Latest deploy runs</h2>
+  <section class="runs" id="runs"><span class="runs-note">Loading…</span></section>
+
+  <div class="toolbar">
+    <input id="filter" type="search" placeholder="Filter by app, repository, commit or message">
+    <label>Sort <select id="sort"><option value="name">by name</option><option value="newest">newest deploy first</option></select></label>
+  </div>
+
+  <main class="grid" id="cards"><div class="empty">Loading…</div></main>
+
+  <section id="stableBox" hidden>
+    <h2 class="section">Stable builds</h2>
+    <p class="runs-note">Deployed by hand with target <code>stable</code>, for demos that must not change with every push.</p>
+    <div class="grid" id="stable"></div>
+  </section>
+
+  <section class="others" id="others" hidden></section>
+
+  <footer>
+    <div id="status"></div>
+    <details id="tokenBox">
+      <summary>GitHub token (optional)</summary>
+      <p>The list of deployments comes from <code>deployments.json</code> in <a href="https://github.com/carma-dev-deployments/.github">carma-dev-deployments/.github</a>, rewritten after every deploy run, and costs no API request. Only the latest deploy runs come from the GitHub API: one request per load. Without a token GitHub allows 60 per hour per IP address, shared by everyone behind that address.</p>
+      <p>A fine-grained token with read-only access to public repositories raises the limit to 5,000 per hour. It is kept in this browser only (localStorage) and sent to api.github.com only.</p>
+      <div class="token-row">
+        <input id="tokenInput" type="password" placeholder="github_pat_…" autocomplete="off">
+        <button class="btn" id="tokenSave">Save</button>
+        <button class="btn" id="tokenClear">Remove</button>
+      </div>
+    </details>
+    <div class="claim">cismet GmbH · one step ahead</div>
+  </footer>
+</div>
+
+<script>
+const ORG = 'carma-dev-deployments';
+const REPO = 'cismet/carma';
+const WORKFLOW = 'deployment.yml';
+const DATA_URL = `https://raw.githubusercontent.com/${ORG}/.github/main/deployments.json`;
+const API = 'https://api.github.com';
+const KEY = 'carma-dev-dashboard:';
+const CACHE_TTL = 60 * 1000;
+const AUTO_REFRESH = 5 * 60 * 1000;
+const FRESH = 24 * 3600 * 1000;
+const RUNS_SHOWN = 8;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+let rate = null;
+let current = null;   // { data, runs, runsError, fetchedAt, fromCache }
+
+// ---------- fetching ----------
+const getToken = () => localStorage.getItem(KEY + 'token') || '';
+
+async function gh(path) {
+  const headers = { Accept: 'application/vnd.github+json' };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(API + path, { headers });
+  const remaining = res.headers.get('x-ratelimit-remaining');
+  if (remaining !== null) {
+    rate = {
+      limit: Number(res.headers.get('x-ratelimit-limit')),
+      remaining: Number(remaining),
+      reset: Number(res.headers.get('x-ratelimit-reset')) * 1000,
+    };
+  }
+  if (!res.ok) {
+    const err = new Error(`GitHub API ${res.status} for ${path}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+async function loadData() {
+  // raw.githubusercontent.com caches for 5 minutes; a per-minute query string gets a newer copy.
+  const res = await fetch(`${DATA_URL}?m=${Math.floor(Date.now() / 60000)}`);
+  if (!res.ok) throw new Error(`deployments.json: HTTP ${res.status}`);
+  return res.json();
+}
+
+// Run names of deployment.yml: a push shows the commit subject; a dispatch shows
+// "<who> : <project>[ - 🔢 <bump>] - <target>-deployment", <who> being 👨🏽‍💼 (by hand) or 🤖 (<login>) (API).
+const DISPATCH = /^(.*?) : (.+?)(?: - 🔢 (\S+))? - (\S+)-deployment$/u;
+function slimRun(r) {
+  const m = DISPATCH.exec(r.display_title || '');
+  return {
+    title: r.display_title, event: r.event, actor: r.triggering_actor?.login || r.actor?.login,
+    status: r.status, conclusion: r.conclusion, html_url: r.html_url,
+    created_at: r.created_at, updated_at: r.updated_at, sha: r.head_sha,
+    project: m ? m[2] : null, bump: m ? m[3] || null : null, target: m ? m[4] : null,
+    via: m && /\(([^)]+)\)/.exec(m[1])?.[1] || null,
+  };
+}
+
+// ---------- cache ----------
+function readCache() {
+  try { return JSON.parse(localStorage.getItem(KEY + 'cache')); } catch { return null; }
+}
+function writeCache(entry) {
+  try { localStorage.setItem(KEY + 'cache', JSON.stringify(entry)); } catch { /* quota: ignore */ }
+}
+
+// ---------- load ----------
+async function load(force = false) {
+  const cached = readCache();
+  if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    current = { ...cached, fromCache: true };
+    hideBanner();
+    render();
+    return;
+  }
+  $('refresh').disabled = true;
+  const [data, runs] = await Promise.allSettled([
+    loadData(),
+    gh(`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?branch=dev&per_page=30`),
+  ]);
+  const entry = {
+    data: data.status === 'fulfilled' ? data.value : cached?.data ?? null,
+    runs: runs.status === 'fulfilled' ? runs.value.workflow_runs.map(slimRun) : cached?.runs ?? null,
+    runsError: runs.status === 'rejected' ? runError(runs.reason) : null,
+    fetchedAt: Date.now(),
+  };
+  current = { ...entry, fromCache: false };
+  if (data.status === 'fulfilled') {
+    writeCache(entry);
+    hideBanner();
+  } else {
+    showBanner(`Could not load the list of deployments (${data.reason.message}).${cached ? ' Showing the last copy.' : ''}`);
+  }
+  $('refresh').disabled = false;
+  render();
+}
+
+function runError(err) {
+  if ((err.status === 403 || err.status === 429) && rate && rate.remaining === 0) {
+    return `GitHub API limit reached for this IP address (${rate.limit} per hour). It resets at ${clock(rate.reset)}.`;
+  }
+  if (err.status === 401) return 'GitHub rejected the saved token. Remove it below or save a valid one.';
+  return err.status ? err.message : 'GitHub API not reachable.';
+}
+
+function showBanner(msg) { $('banner').textContent = msg; $('banner').hidden = false; }
+function hideBanner() { $('banner').hidden = true; }
+
+// ---------- render helpers ----------
+const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+function ago(t) {
+  const s = (new Date(t).getTime() - Date.now()) / 1000;
+  for (const [unit, sec] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (Math.abs(s) >= sec) return rtf.format(Math.round(s / sec), unit);
+  }
+  return 'just now';
+}
+const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const stamp = (t) => new Date(t).toLocaleString('en-GB');
+const commitUrl = (sha) => `https://github.com/${REPO}/commit/${sha}`;
+
+function runBadge(run, words = {}) {
+  let cls = 'other', text = run.conclusion || run.status;
+  if (run.status !== 'completed') { cls = 'running'; text = words.running || 'running'; }
+  else if (run.conclusion === 'success') { cls = 'success'; text = words.success || 'success'; }
+  else if (run.conclusion === 'failure') { cls = 'failure'; text = words.failure || 'failed'; }
+  return `<a class="badge ${cls}" href="${esc(run.html_url)}" target="_blank" rel="noopener"
+            title="Run started ${esc(stamp(run.created_at))}, last update ${esc(stamp(run.updated_at))}">${esc(text)}</a>`;
+}
+
+function commitLine(label, dep) {
+  if (!dep) return `<div class="line"><span class="label">${label}</span><span>not built yet</span></div>`;
+  const sha = dep.commit ? `<code><a href="${esc(commitUrl(dep.commit))}" target="_blank" rel="noopener">${esc(dep.commit.slice(0, 7))}</a></code>` : '';
+  return `<div class="line"><span class="label">${label}</span>
+    <span title="${esc(stamp(dep.at))}">${esc(ago(dep.at))}</span>${sha}
+    <span class="msg" title="${esc(dep.title || '')}">${esc(dep.title || '')}</span></div>`;
+}
+
+function liveLine(d) {
+  const live = d.live;
+  if (!live) return '';
+  if (live.kind === 'same') return `<div class="line"><span class="label">Live</span><span class="chip">same repository, deployed with target live</span></div>`;
+  if (live.kind === 'container') return `<div class="line"><span class="label">Live</span><span class="chip">container</span><code>${esc(live.image)}</code></div>`;
+  if (!live.url) return `<div class="line"><span class="label">Live</span><span>not deployed yet</span></div>`;
+  const same = live.deployed?.commit && live.deployed.commit === d.deployed?.commit;
+  return commitLine('Live', live.deployed).replace('</div>', same ? '<span class="chip same">same commit as dev</span></div>' : '</div>');
+}
+
+function card(d, running) {
+  const fresh = d.deployed && Date.now() - new Date(d.deployed.at).getTime() < FRESH;
+  const live = d.live?.kind === 'pages' && d.live.url
+    ? `<a class="btn" href="${esc(d.live.url)}" target="_blank" rel="noopener">live ↗</a>` : '';
+  return `
+  <article class="card${fresh ? ' fresh' : ''}">
+    <div class="card-head">
+      <h3><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.project)}</a></h3>
+      ${d.repo !== d.project ? `<span class="repo">${esc(d.repo)}</span>` : ''}
+      ${running ? runBadge(running, { running: `deploying to ${running.target}` }) : ''}
+    </div>
+    ${commitLine(d.target === 'stable' ? 'Stable' : 'Dev', d.deployed)}
+    ${liveLine(d)}
+    <div class="actions">
+      <a class="btn primary" href="${esc(d.url)}" target="_blank" rel="noopener">${d.target === 'stable' ? 'stable' : 'dev'} ↗</a>
+      ${live}
+      <a class="btn small" href="https://github.com/${ORG}/${esc(d.repo)}" target="_blank" rel="noopener">repo</a>
+      <button class="btn small" data-qr="${esc(d.url)}">QR</button>
+    </div>
+  </article>`;
+}
+
+function runRow(r) {
+  let title, who;
+  if (r.project) {
+    title = `${esc(r.project)} <span class="target">→ ${esc(r.target)}</span>${r.bump ? ` <span class="chip">${esc(r.bump)}</span>` : ''}`;
+    who = r.via ? `API (${esc(r.via)})` : `by hand · ${esc(r.actor)}`;
+  } else {
+    title = esc(r.title);
+    who = r.event === 'push' ? `push · ${esc(r.actor)}` : `${esc(r.event)} · ${esc(r.actor)}`;
+  }
+  return `${runBadge(r)}
+    <a class="title" href="${esc(r.html_url)}" target="_blank" rel="noopener" title="${esc(r.title)}">${title}</a>
+    <span class="who">${who}</span>
+    <span class="when" title="${esc(stamp(r.created_at))}">${esc(ago(r.created_at))}</span>`;
+}
+
+// ---------- render ----------
+function render() {
+  const data = current?.data;
+  const runs = current?.runs || [];
+  if (!data) {
+    $('cards').innerHTML = '<div class="empty">No data yet.</div>';
+    renderStatus();
+    return;
+  }
+  const dev = data.deployments.filter((d) => d.target === 'dev');
+  const stable = data.deployments.filter((d) => d.target === 'stable');
+
+  // A dispatch run still going, for one project and target, marks that card.
+  const runningFor = (d) => runs.find((r) => r.status !== 'completed' && r.project === d.project && r.target === d.target);
+
+  const fresh = dev.filter((d) => d.deployed && Date.now() - new Date(d.deployed.at).getTime() < FRESH);
+  const pagesLive = dev.filter((d) => d.live?.kind === 'pages' && d.live.url);
+  const containers = dev.filter((d) => d.live?.kind === 'container');
+  const running = runs.filter((r) => r.status !== 'completed');
+  $('stats').innerHTML = [
+    [dev.length, 'dev deployments'],
+    [fresh.length, 'deployed in the last 24 hours'],
+    [running.length, running.length === 1 ? 'deploy run going now' : 'deploy runs going now'],
+    [pagesLive.length, 'with a live site'],
+    [containers.length, 'live as container image'],
+  ].map(([n, label]) => `<div class="stat"><b>${n}</b><span>${esc(label)}</span></div>`).join('');
+
+  if (current.runs) {
+    $('runs').innerHTML = runs.slice(0, RUNS_SHOWN).map(runRow).join('') +
+      (current.runsError ? `<span></span><span class="runs-note">${esc(current.runsError)} Showing runs from ${clock(current.fetchedAt)}.</span>` : '');
+  } else {
+    $('runs').innerHTML = `<span class="runs-note">${esc(current.runsError || 'No runs loaded.')}</span>`;
+  }
+
+  const q = $('filter').value.trim().toLowerCase();
+  const match = (d) => !q || [d.project, d.repo, d.deployed?.commit, d.deployed?.title, d.live?.repo, d.live?.image]
+    .join(' ').toLowerCase().includes(q);
+  const order = $('sort').value === 'newest'
+    ? (a, b) => new Date(b.deployed?.at || 0) - new Date(a.deployed?.at || 0)
+    : (a, b) => a.project.localeCompare(b.project);
+  const shown = dev.filter(match).sort(order);
+  $('cards').innerHTML = shown.length
+    ? shown.map((d) => card(d, runningFor(d))).join('')
+    : '<div class="empty">No app matches.</div>';
+
+  const stableShown = stable.filter(match).sort(order);
+  $('stableBox').hidden = !stableShown.length;
+  $('stable').innerHTML = stableShown.map((d) => card(d, runningFor(d))).join('');
+
+  const others = data.others || [];
+  const missing = data.missing || [];
+  $('others').hidden = !others.length && !missing.length;
+  $('others').innerHTML =
+    (missing.length ? `<h2 class="section">Configured, not created yet</h2>
+      <p class="runs-note">The next deploy of these apps creates the repository: ${missing.map((m) => `<code>${esc(m.repo)}</code>`).join(', ')}</p>` : '') +
+    (others.length ? `<h2 class="section">Other repositories in this organization</h2>
+      <p class="runs-note">Not deployed from carma.</p>
+      <ul>${others.map((o) => `<li><a href="https://github.com/${ORG}/${esc(o.repo)}" target="_blank" rel="noopener">${esc(o.repo)}</a>${o.url ? `, <a href="${esc(o.url)}" target="_blank" rel="noopener">page</a>` : ''}</li>`).join('')}</ul>` : '');
+  renderStatus();
+}
+
+function renderStatus() {
+  const parts = [];
+  if (current) {
+    parts.push(`Loaded at ${clock(current.fetchedAt)}${current.fromCache ? ' (reused, ' + Math.round((Date.now() - current.fetchedAt) / 1000) + ' s old)' : ''}.`);
+  }
+  if (rate) parts.push(`GitHub API: ${rate.remaining} of ${rate.limit} requests left, resets ${clock(rate.reset)}. One load costs 1.`);
+  parts.push(getToken() ? 'Using your saved token.' : 'No token, shared limit for this IP address.');
+  $('status').textContent = parts.join(' ');
+}
+
+// ---------- events ----------
+$('refresh').addEventListener('click', () => load(true));
+$('filter').addEventListener('input', render);
+$('sort').addEventListener('change', () => {
+  try { localStorage.setItem(KEY + 'sort', $('sort').value); } catch { /* ignore */ }
+  render();
+});
+try { $('sort').value = localStorage.getItem(KEY + 'sort') || 'name'; } catch { /* ignore */ }
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-qr]');
+  if (!btn) return;
+  const row = btn.closest('.actions');
+  const open = row.querySelector('.qrpop');
+  if (open) { open.remove(); return; }
+  const url = btn.dataset.qr;
+  const pop = document.createElement('div');
+  pop.className = 'qrpop';
+  if (typeof qrcode === 'function') {
+    const qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    pop.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) + `<span>${esc(url)}</span>`;
+  } else {
+    pop.innerHTML = `<span>QR library did not load. ${esc(url)}</span>`;
+  }
+  row.appendChild(pop);
+});
+
+$('tokenSave').addEventListener('click', () => {
+  const v = $('tokenInput').value.trim();
+  if (!v) return;
+  localStorage.setItem(KEY + 'token', v);
+  $('tokenInput').value = '';
+  load(true);
+});
+$('tokenClear').addEventListener('click', () => {
+  localStorage.removeItem(KEY + 'token');
+  load(true);
+});
+
+setInterval(() => { if (document.visibilityState === 'visible') load(true); }, AUTO_REFRESH);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && current && Date.now() - current.fetchedAt > AUTO_REFRESH) load(true);
+});
+setInterval(() => { if (current) render(); }, 60 * 1000);   // keep "x minutes ago" fresh without requests
+
+load();
+// ---------- theme ----------
+(() => {
+  const THEME_KEY = KEY + 'theme';
+  const media = matchMedia('(prefers-color-scheme: light)');
+  const system = () => (media.matches ? 'light' : 'dark');
+  const apply = (t) => {
+    document.documentElement.dataset.theme = t;
+    document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#eeefec' : '#141416';
+  };
+  apply(document.documentElement.dataset.theme);
+  $('theme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    apply(next);
+    // Forget the choice once it matches the system again, so the page follows the system from then on.
+    try { next === system() ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
+  });
+  media.addEventListener('change', () => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+    if (!saved) apply(system());
+  });
+})();
+</script>
+</body>
+</html>
