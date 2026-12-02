@@ -116,6 +116,7 @@
   .card .repo { color: var(--ink-soft); font-size: 12px; }
   .line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink-soft); font-size: 13px; min-width: 0; }
   .line .label { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--claim); font-weight: 700; min-width: 2.6rem; }
+  .line .ver { color: var(--ink); font-weight: 700; }
   .line .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; min-width: 0; }
   .line code a { color: inherit; }
   .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
@@ -350,10 +351,10 @@ function runBadge(run, words = {}) {
             title="Run started ${esc(stamp(run.created_at))}, last update ${esc(stamp(run.updated_at))}">${esc(text)}</a>`;
 }
 
-function commitLine(label, dep) {
+function commitLine(label, dep, lead = '') {
   if (!dep) return `<div class="line"><span class="label">${label}</span><span>not built yet</span></div>`;
   const sha = dep.commit ? `<code><a href="${esc(commitUrl(dep.commit))}" target="_blank" rel="noopener">${esc(dep.commit.slice(0, 7))}</a></code>` : '';
-  return `<div class="line"><span class="label">${label}</span>
+  return `<div class="line"><span class="label">${label}</span>${lead}
     <span title="${esc(stamp(dep.at))}">${esc(ago(dep.at))}</span>${sha}
     <span class="msg" title="${esc(dep.title || '')}">${esc(dep.title || '')}</span></div>`;
 }
@@ -365,7 +366,8 @@ function liveLine(d) {
   if (live.kind === 'container') return `<div class="line"><span class="label">Live</span><span class="chip">container</span><code>${esc(live.image)}</code></div>`;
   if (!live.url) return `<div class="line"><span class="label">Live</span><span>not deployed yet</span></div>`;
   const same = live.deployed?.commit && live.deployed.commit === d.deployed?.commit;
-  return commitLine('Live', live.deployed).replace('</div>', same ? '<span class="chip same">same commit as dev</span></div>' : '</div>');
+  const ver = live.deployed?.version ? `<span class="ver">${esc(live.deployed.version)}</span>` : '';
+  return commitLine('Live', live.deployed, ver).replace('</div>', same ? '<span class="chip same">same commit as dev</span></div>' : '</div>');
 }
 
 function card(d, running) {
