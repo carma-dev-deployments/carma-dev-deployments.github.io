@@ -19,7 +19,7 @@
 <div class="bar">
   <a href="https://cismet.de" aria-label="cismet GmbH"><img class="wm-light" src="/cismet-wordmark-light.svg" alt="cismet"><img class="wm-dark" src="/cismet-wordmark-dark.svg" alt="cismet"></a>
   <span class="sep" aria-hidden="true"></span>
-  <a class="app" href="/">carma dev deployments</a>
+  <a class="app" id="siteName" href="/">carma dev deployments</a>
 </div>
 
 <main>
@@ -27,21 +27,31 @@
   <h1 id="title">Page not found</h1>
   <p id="message">There is no dev deployment at <code id="path"></code>.</p>
   <div class="actions" id="actions">
-    <a class="btn primary" href="/">All dev deployments</a>
+    <a class="btn primary" id="allLink" href="/">All dev deployments</a>
   </div>
 </main>
 
 <script>
-  // Served by GitHub Pages for every path of carma-dev-deployments.github.io that has no repository behind it.
+  // Served by GitHub Pages for every path of <org>.github.io that has no repository behind it
+  // (carma-dev-deployments, carma-dev-playground-deployments; same file in both site repositories).
   // Dev repositories are often named differently from the app (topicmaps-xandride for x-and-ride) and from
   // its live repository (xandride), so a guessed address lands here. deployments.json maps both names.
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const ORG = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'carma-dev-deployments';
+  const NAMES = {
+    'carma-dev-deployments': ['carma dev deployments', 'All dev deployments'],
+    'carma-dev-playground-deployments': ['carma playground deployments', 'All playground deployments'],
+  };
+  const [siteName, allText] = NAMES[ORG] || [ORG, 'All deployments'];
+  document.title = `Page not found · ${siteName}`;
+  $('siteName').textContent = siteName;
+  $('allLink').textContent = allText;
   $('path').textContent = location.pathname;
 
   const first = decodeURIComponent(location.pathname.split('/')[1] || '').toLowerCase();
   if (first) {
-    fetch(`https://raw.githubusercontent.com/carma-dev-deployments/.github/main/deployments.json?m=${Math.floor(Date.now() / 60000)}`)
+    fetch(`https://raw.githubusercontent.com/${ORG}/.github/main/deployments.json?m=${Math.floor(Date.now() / 60000)}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
       .then((data) => {
         const hits = data.deployments.filter((d) =>
